@@ -1,0 +1,12 @@
+data/
+shots/
+__pycache__/
+.pytest_cache/
+video/*.wav
+video/*.jpg
+video/*.txt
+video/*.srt
+design.md
+Turnkeep - walkthrough.mp4
+video/
+check_ui.mjs

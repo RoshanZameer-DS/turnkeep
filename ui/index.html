@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Turnkeep</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Which aircraft turnarounds deserve a few more ground minutes? A simulated study of knock-on delay.">
+<link rel="icon" href="data:,">
+<style>
+/* An airfield at night. Amber = delay passed on. Green = delay removed. Lilac = random picks. Blue = things you can press. */
+:root{color-scheme:dark;--bg:#0a1030;--deep:#070b23;--panel:#121b49;--line:#2c3a80;--ink:#f4f2ff;--soft:#b0b9e4;--amber:#ffae34;--green:#5be6a2;--rand:#a99be8;--blue:#3d66f5;--edge:#7d9dff;
+--face:Bahnschrift,"DIN Alternate","Roboto Condensed","Arial Narrow",Arial,sans-serif}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%}body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.4 var(--face);overflow-x:clip;font-variant-numeric:tabular-nums}
+h1,h2,h3,p,ol,ul,dl,dd,fieldset{margin:0;padding:0;border:0}ol,ul{list-style:none}
+h2{font-size:22px;line-height:1.2;font-weight:600}.soft{color:var(--soft)}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.am{color:var(--amber)}.gr{color:var(--green)}.rd{color:var(--rand)}
+
+.app{min-height:100%;display:grid;grid-template-rows:54px 1fr auto}
+header{display:flex;align-items:stretch;gap:36px;padding:0 24px;background:var(--deep);border-bottom:1px solid var(--line);z-index:3}
+.brand{display:flex;align-items:center;gap:10px;font-size:23px;font-weight:600}.brand svg{width:30px}
+nav{display:flex;gap:4px}nav a{display:flex;align-items:center;padding:0 16px;color:var(--soft);text-decoration:none;font-size:17px;border-bottom:3px solid transparent;border-top:3px solid transparent}
+nav a:hover{color:#fff}nav a[aria-current]{color:#fff;border-bottom-color:var(--edge);background:linear-gradient(0deg,#3d66f540,transparent)}
+.ask{margin-left:auto;align-self:center;color:var(--soft);font-size:16px}
+footer{padding:6px 24px 7px;font-size:14px;color:var(--soft);background:var(--deep);border-top:1px solid var(--line)}
+.view{position:relative;min-height:0;scroll-margin-top:54px}
+
+/* pick-one controls: real radio inputs stretched over their labels */
+.pick{display:flex;align-items:center;gap:14px}.pick legend,.pick .lab{float:left;font-size:16px;line-height:1.15;padding:0}
+.opts{display:flex;background:var(--deep);border:1px solid var(--line);border-radius:24px;padding:3px}
+.opts label{position:relative;display:grid;place-items:center;height:40px;min-width:46px;padding:0 11px;border-radius:20px;font-size:18px;color:var(--soft);transition:background .2s,color .2s}
+.opts input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.opts label:hover{color:#fff}.opts label:has(:checked){background:var(--blue);color:#fff;font-weight:600}.opts label:has(:focus-visible){outline:3px solid #fff;outline-offset:1px}
+.btn{height:44px;padding:0 20px;border-radius:22px;background:var(--blue);color:#fff;font-weight:600;font-size:17px}.btn:hover{background:#5479ff}
+
+/* network */
+#network{display:grid;grid-template-columns:minmax(0,1fr) 356px;grid-template-rows:minmax(480px,1fr) auto}
+.stage{position:relative;overflow:hidden;background:radial-gradient(70% 70% at 60% 60%,#1c2a72,#0f1842 55%,var(--bg))}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.hero{position:absolute;left:24px;top:14px;width:330px;pointer-events:none;z-index:1}
+.big{display:block;font-size:136px;line-height:.92;font-weight:600;font-stretch:75%;letter-spacing:-.025em;color:var(--green);text-shadow:0 0 50px #5be6a255}
+.big.two{font-size:76px;margin-top:18px}.cap{font-size:18px;line-height:1.25}
+.vs{margin-top:7px;display:grid;gap:4px;font-size:15px}.vs div{display:grid;grid-template-columns:var(--w,0%) auto;gap:8px;align-items:center;transition:grid-template-columns .8s cubic-bezier(.2,.8,.2,1)}
+.vs i{height:7px;border-radius:4px;background:var(--rand)}.vs .a i{background:var(--green)}.vs span{white-space:nowrap}
+.key{position:absolute;right:18px;bottom:14px;font-size:15px;text-align:right;z-index:1;pointer-events:none}.key p{display:flex;gap:8px;justify-content:flex-end;align-items:center}.key i{width:12px;height:12px;border-radius:2px;background:var(--amber)}.key .g{background:var(--green)}
+.tip{position:absolute;z-index:4;pointer-events:none;background:var(--ink);color:#0a1030;border-radius:6px;padding:7px 11px;font-size:15px;line-height:1.3;white-space:nowrap}.tip b{font-size:17px}
+.deck{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:12px 30px;align-items:center;padding:12px 24px;background:var(--panel);border-top:1px solid var(--line)}
+.deck .cost{margin-left:auto;text-align:right;line-height:1.2;font-size:15px}.deck .cost b{font-size:21px;display:block}
+.list{border-left:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;min-height:0;height:0;min-height:100%}
+.lh{padding:14px 18px 10px;border-bottom:1px solid var(--line)}.lh p{font-size:15px;line-height:1.3;margin-top:3px}
+.lh .t{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.chip{height:30px;border-radius:15px;padding:0 13px;background:var(--ink);color:#0a1030;font-weight:600;font-size:15px;white-space:nowrap}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;margin-top:10px;font-size:14px;line-height:1.2;color:var(--soft)}.facts b{display:block;font-size:24px;line-height:1.1;font-weight:600;color:var(--ink)}
+#fixes{overflow-y:auto;flex:1;scrollbar-color:var(--line) transparent}
+#fixes button{width:100%;display:grid;grid-template-columns:30px 1fr auto;gap:0 8px;text-align:left;padding:8px 18px 8px 12px;border-bottom:1px solid #2c3a8066;line-height:1.25}
+#fixes button:hover,#fixes button[aria-pressed=true]{background:#3d66f533}
+#fixes .r{font-size:19px;color:var(--soft);text-align:right;grid-row:span 2}#fixes .c{font-size:17px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#fixes .v{font-size:19px;font-weight:600;color:var(--green);text-align:right}#fixes small{font-size:14px;color:var(--soft)}#fixes small:last-child{text-align:right}
+.none{padding:18px;color:var(--soft)}
+select{font:inherit;font-size:15px;color:var(--ink);background:var(--deep);border:1px solid var(--line);border-radius:8px;height:34px;padding:0 8px;width:100%;margin-top:10px}
+
+/* one day */
+#day{display:grid;grid-template-rows:minmax(430px,1fr) auto}
+#day .hero .cap{max-width:268px}
+.acts{position:absolute;right:24px;bottom:18px;display:flex;gap:12px;align-items:center;z-index:2}
+.legs{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));background:var(--panel);border-top:1px solid var(--line)}
+.legs li{padding:11px 16px 13px;border-left:1px solid var(--line);transition:background .3s}.legs li:first-child{border:0}.legs li.on{background:#26357f}
+.legs h3{font-size:17px;font-weight:600;line-height:1.2}.legs p{font-size:14.5px;color:var(--soft)}.legs .l{font-size:21px;font-weight:600;margin-top:3px}.legs .l s{font-weight:400;font-size:17px;color:var(--amber);opacity:.85;margin-right:4px}
+
+/* how sure */
+#trust{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:0}
+.proof{padding:18px 24px;display:flex;flex-direction:column;background:radial-gradient(80% 80% at 50% 70%,#1a2768,var(--bg))}
+.proof h2{font-size:34px;line-height:1.1;font-stretch:85%;max-width:24em}
+.cal{display:grid;grid-template-columns:repeat(31,1fr);gap:3px;margin:16px 0 6px}.cal i{height:26px;border-radius:3px;background:#33428f;font:14px/26px var(--face);text-align:center;color:var(--ink)}.cal i.t{background:var(--green);color:#062a1b}
+.calk{display:grid;grid-template-columns:15fr 16fr;font-size:16px}
+.ch{flex:1;min-height:300px;position:relative;margin-top:10px}.ch svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}.ch text{font:15px var(--face);fill:var(--soft)}.ch .val{font-size:19px;font-weight:600}
+.ct{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:16px}.ct h3{font-size:19px;font-weight:600}
+.plain{padding:18px 26px;background:var(--panel);border-left:1px solid var(--line);overflow-y:auto}
+.plain dl{display:grid;gap:0;margin-top:8px}.plain dl div{padding:9px 0;border-top:1px solid var(--line)}.plain dl div:first-child{border:0}.plain dt{font-weight:600;font-size:17px}.plain dd{color:var(--soft);font-size:16px;line-height:1.35}
+
+@media(max-width:1180px){.ask{display:none}
+header{gap:8px;padding:0 10px}.brand{font-size:19px;gap:6px}.brand svg{width:24px}nav{margin-left:auto;gap:0}nav a{padding:0 9px;font-size:15px;white-space:nowrap}
+#network{display:flex;flex-direction:column}.deck{order:1}.list{order:2}#trust{display:block}#day .hero .cap{max-width:none}.stage{height:auto;display:flex;flex-direction:column}.hero,#day .hero{position:static;width:auto;padding:14px 16px 0}.stage canvas{position:static;height:clamp(350px,56vw,600px);flex:none}.big{font-size:92px}
+.key{position:static;padding:8px 16px 0;text-align:left}.key p{justify-content:flex-start}
+.deck{padding:14px 16px}.pick{flex-wrap:wrap;gap:6px 12px}.opts label{min-width:0;padding:0 10px;font-size:16px}.deck .cost{margin:0;text-align:left}
+.list{height:560px;min-height:0;border-left:0}#day{display:block}.acts{position:static;padding:0 16px 16px;flex-wrap:wrap}
+.legs{display:block}.legs li{border-left:0;border-top:1px solid var(--line);display:grid;grid-template-columns:1fr auto;gap:0 12px}.legs .l{grid-column:2;grid-row:1/4;align-self:center}
+.proof,.plain{padding:18px 16px}.proof h2{font-size:27px}.cal i{font-size:0;height:18px}.ch{height:320px;flex:none}.plain{border:0}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style></head><body>
+<div class="app">
+<header>
+<h1 class="brand"><svg viewBox="0 0 30 30" aria-hidden="true"><path d="M3 27V13h7v14z" fill="#ffae34"/><path d="M20 27v-8h7v8z" fill="#5be6a2"/><path d="M6.500 8A9 9 0 0 1 23.500 13M23.500 14.500l-4-3.500M23.500 14.500l3-4.500" fill="none" stroke="#f4f2ff" stroke-width="2.400" stroke-linecap="round"/></svg>Turnkeep</h1>
+<nav aria-label="Screens"><a id="nav-network" href="#network">Network</a><a id="nav-day" href="#day">One day</a><a id="nav-trust" href="#trust">How sure</a></nav>
+<p class="ask">Where do a few extra ground minutes stop the most knock-on delay?</p>
+</header>
+<main style="display:grid">
+
+<section id="network" class="view" aria-label="Network" hidden>
+<div class="stage" id="net-stage">
+<div class="hero"><b class="big" id="hero-late"></b><p class="cap">late arrivals avoided, simulated,<br>out of <span id="late-total"></span></p><div class="vs" id="vs-late"></div>
+<b class="big two" id="hero-min"></b><p class="cap">minutes of late running removed</p><div class="vs" id="vs-min"></div></div>
+<div class="key"><p>Delay passed on to the next flight <i></i></p><p>Removed by the extra minutes <i class="g"></i></p><p class="soft" id="scale-note"></p></div>
+<canvas id="map" role="img" aria-label="Isometric map of the United States. Column height shows delay passed on at each airport. Use the airport list to pick one by keyboard."></canvas>
+<div class="tip" id="tip" hidden></div></div>
+<aside class="list" aria-label="Turnarounds to fix first"><div class="lh" id="list-head"></div><ol id="fixes"></ol></aside>
+<div class="deck"><fieldset class="pick" id="minutes"><legend>Extra minutes<br>per turnaround</legend><div class="opts"></div></fieldset>
+<fieldset class="pick" id="turnarounds"><legend>Turnarounds<br>that get them</legend><div class="opts"></div></fieldset>
+<fieldset class="pick" id="view"><legend>Columns<br>show</legend><div class="opts"></div></fieldset>
+<p class="cost"><b id="added"></b>ground minutes added, <span id="span"></span></p></div>
+<p class="sr" id="live" aria-live="polite"></p>
+</section>
+
+<section id="day" class="view" aria-label="One aircraft's day" hidden>
+<div class="stage"><div class="hero"><b class="big" id="day-big"></b><p class="cap" id="day-cap"></p></div>
+<canvas id="chain" role="img" aria-label="One aircraft's flights in order. Block height is minutes late on arrival. The same figures are listed below."></canvas>
+<div class="acts"><fieldset class="pick" id="day-mode"><legend class="sr">Show the day</legend><div class="opts"></div></fieldset><button class="btn" id="day-play">Play the day</button></div></div>
+<ol class="legs" id="legs"></ol>
+</section>
+
+<section id="trust" class="view" aria-label="How sure" hidden>
+<div class="proof"><h2 id="proof-h"></h2><div class="cal" id="cal" aria-hidden="true"></div><div class="calk"><p id="cal-a"></p><p id="cal-b" class="gr"></p></div>
+<div class="ct"><h3>Late arrivals avoided, by number of turnarounds changed</h3><fieldset class="pick" id="trust-minutes"><legend class="sr">Extra minutes per turnaround</legend><div class="opts"></div></fieldset></div>
+<div class="ch" id="chart"></div></div>
+<div class="plain"><h2>How the test works</h2><dl id="notes"></dl></div>
+</section>
+</main>
+<footer>Independent demo, not affiliated with any company. Results are simulated from US flight records, <span id="month"></span>. No airline is named.</footer>
+</div>
+<script src="data.js"></script>
+<script>
+'use strict';
+const D=window.DATA,$=id=>document.getElementById(id),N=x=>Math.round(x).toLocaleString('en-US'),still=matchMedia('(prefers-reduced-motion:reduce)');
+const A=D.airports,city=new Proxy(Object.fromEntries(A.map(a=>[a.code,a.city])),{get:(o,k)=>o[k]??k}),pct=x=>(100*x).toFixed(1).replace('.0','')+'%';
+const st={m:D.minutes.includes(10)?10:D.minutes[0],n:D.budgets.includes(500)?500:D.budgets.at(-1),view:'left',air:null,hover:null,screen:''};
+/* The zero-turnaround scenario is not quite zero in the data, so every result is measured against it. */
+function net(m,n){const s=D.scenarios[m+'-'+n],z=D.scenarios[m+'-0'],d=(k,f)=>s[k][f]-z[k][f];
+ return{late:d('ranked','late_avoided'),min:d('ranked','minutes_removed'),rlate:d('random','late_avoided'),rmin:d('random','minutes_removed'),added:s.ranked.minutes_added,before:s.ranked.late_before,air:s.saved_by_airport.map((v,i)=>v-z.saved_by_airport[i])}}
+const clamp=x=>Math.max(0,Math.min(1,x)),ease=x=>1-Math.pow(1-clamp(x),3);
+const counts={};function count(id,to){const el=$(id),from=counts[id]??0,t0=performance.now();counts[id]=to;const run=counts[id+'#']=(counts[id+'#']||0)+1;
+ if(still.matches){el.textContent=N(to);return}
+ (function f(t){if(run!==counts[id+'#'])return;const k=ease((t-t0)/800);el.textContent=N(from+(to-from)*k);if(k<1)requestAnimationFrame(f)})(t0);
+ setTimeout(()=>{if(run===counts[id+'#'])el.textContent=N(to)},900)}
+function radios(box,items,prefix,get,set){const o=$(box).querySelector('.opts');o.innerHTML=items.map(([v,l])=>`<label>${l}<input type="radio" name="${box}" id="${prefix}-${v}" value="${v}" ${String(get())===String(v)?'checked':''}></label>`).join('');o.onchange=e=>set(e.target.value)}
+
+/* ---------- shared drawing: one fixed oblique projection ---------- */
+const TH=23*Math.PI/180,C=Math.cos(TH),S=Math.sin(TH),SQ=.56;
+const flat=(u,v)=>[u*C-v*S,-(u*S+v*C)*SQ];
+function fit(cv){const r=cv.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1),w=Math.round(r.width),h=Math.round(r.height);if(cv.width!==w*d||cv.height!==h*d){cv.width=w*d;cv.height=h*d}const g=cv.getContext('2d');g.setTransform(d,0,0,d,0,0);return{g,w,h,d}}
+function poly(g,p,f,s){g.beginPath();p.forEach((q,i)=>i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]));g.closePath();if(f){g.fillStyle=f;g.fill()}if(s){g.strokeStyle=s;g.stroke()}}
+/* box between heights z0 and z1 (pixels) standing on ground corners sw,se,ne,nw */
+function box(g,k,z0,z1,c,line){const u=(p,z)=>[p[0],p[1]-z];poly(g,[u(k[0],z0),u(k[3],z0),u(k[3],z1),u(k[0],z1)],c[0]);poly(g,[u(k[0],z0),u(k[1],z0),u(k[1],z1),u(k[0],z1)],c[1]);poly(g,k.map(p=>u(p,z1)),c[2],line)}
+const AM=['#8f4e12','#d27f1d','#ffc45f'],GR=['#1d7f5c','#36b881','#8ff5c4'];
+
+/* ---------- network map ---------- */
+const K=.79;/* a degree of longitude is about this much of a degree of latitude across the mainland */
+function place(a){let{lat,lon}=a;
+ if(lon>100)return{u:-7+(lon-145),v:-18+(lat-14),g:'P'};
+ if(lat>50)return{u:-30+(Math.max(lon,-170)+152)*.24,v:-10.500+(lat-61)*.42,g:'A'};
+ if(lat<24&&lon<-140)return{u:-16.500+(lon+157.300)*1.150,v:-15+(lat-20.700)*1.150,g:'H'};
+ if(lon>-68&&lat<20)return{u:18.600+(lon+66)*.95,v:-15+(lat-18.300)*.95,g:'C'};
+ return{u:(lon+96)*K,v:lat-38,g:'M'}}
+const pts=A.map((a,i)=>({...place(a),i,a}));
+const cells=(()=>{const st=1,out=new Map,near=(u,v,r,set)=>set.some(p=>(p.u-u)**2+(p.v-v)**2<r*r);
+ const M=pts.filter(p=>p.g==='M'),big=new Set;
+ for(let x=-30;x<=30;x+=st)for(let y=-20;y<=18;y+=st)if(near(x,y,3.300,M))big.add(x+','+y);
+ /* close the gaps between airports, then trim back so the coast follows the airports */
+ for(const k of big){const[x,y]=k.split(',').map(Number);let ok=near(x,y,1.300,M);if(!ok){ok=true;for(let a=-2;a<=2&&ok;a++)for(let b=-2;b<=2;b++)if(a*a+b*b<=5&&!big.has((x+a)+','+(y+b))){ok=false;break}}if(ok)out.set(k,[x,y])}
+ for(const p of pts)if(p.g!=='M')for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)if(Math.abs(a)+Math.abs(b)<2){const x=Math.round(p.u)+a,y=Math.round(p.v)+b;out.set(x+','+y,[x,y])}
+ return out})();
+let geo=null,ground=null,cur=A.map(()=>0),from=cur.slice(),to=cur.slice(),t0=0,intro=0;
+const maxP=Math.max(...A.map(a=>a.passed_on)),maxR=Math.max(...D.minutes.flatMap(m=>net(m,D.budgets.at(-1)).air));
+function layout(w,h){const wide=w>700,L=innerWidth>1180?Math.min(250,w*.2):8,pad=wide?22:8,all=[...cells.values()].map(c=>flat(c[0],c[1])),x0=Math.min(...all.map(p=>p[0]))-1,x1=Math.max(...all.map(p=>p[0]))+1,y0=Math.min(...all.map(p=>p[1]))-1,y1=Math.max(...all.map(p=>p[1]))+1;
+ const top=wide?70:60,s=Math.min((w-L-pad)/(x1-x0),(h-top-34)/(y1-y0)),ox=L+(w-L-pad-(x1-x0)*s)/2-x0*s,oy=h-30-y1*s;
+ geo={w,h,s,H:Math.min(h*.43,300),P:(u,v)=>{const p=flat(u,v);return[ox+p[0]*s,oy+p[1]*s]}};
+ geo.pts=pts.map(p=>{const q=.34,b=.36,[x,y]=geo.P(p.u,p.v);return{...p,x,y,k:[[p.u-b,p.v-b],[p.u+b,p.v-b],[p.u+b,p.v+b],[p.u-b,p.v+b]].map(c=>geo.P(...c))}}).sort((a,b)=>a.y-b.y);
+ ground=null}
+function paintGround(d){const c=document.createElement('canvas');c.width=geo.w*d;c.height=geo.h*d;const g=c.getContext('2d');g.scale(d,d);const P=geo.P,q=.5,T=geo.s*.62;
+ const cs=[...cells.values()].sort((a,b)=>flat(...a)[1]-flat(...b)[1]),has=(x,y)=>cells.has(x+','+y),down=p=>[p[0],p[1]+T];
+ g.save();g.shadowColor='#3d66f5';g.shadowBlur=34;g.shadowOffsetY=16*d;for(const[x,y]of cs)poly(g,[P(x-q,y-q),P(x+q,y-q),P(x+q,y+q),P(x-q,y+q)],'#16225c');g.restore();
+ for(const[x,y]of cs){const a=P(x-q,y-q),b=P(x+q,y-q),e=P(x+q,y+q),f=P(x-q,y+q);if(!has(x,y-1))poly(g,[a,b,down(b),down(a)],'#111a4a');if(!has(x-1,y))poly(g,[a,f,down(f),down(a)],'#0c1439')}
+ for(const[x,y]of cs){const i=.47,near=Math.min(...pts.map(p=>(p.u-x)**2+(p.v-y)**2)),f=near<1.500?'#2b3b8a':near<4?'#263580':'#223075';poly(g,[P(x-i,y-i),P(x+i,y-i),P(x+i,y+i),P(x-i,y+i)],f)}
+ /* blue taxiway edge lights trace the coast */
+ for(const[x,y]of cs)for(const[dx,dy]of[[0,-1],[-1,0],[1,0],[0,1]])if(!has(x+dx,y+dy)){const[a,b]=P(x+dx*q,y+dy*q);g.fillStyle='#7d9dff33';g.beginPath();g.arc(a,b,geo.s*.2,0,7);g.fill();g.fillStyle='#b9cbff';g.beginPath();g.arc(a,b,1.300,0,7);g.fill()}
+ ground=c}
+const fixAt=()=>new Set(D.fixes[st.m].slice(0,Math.min(25,st.n)).map(f=>f.airport));
+function drawMap(now){const{g,w,h,d}=fit($('map'));if(!w)return;if(!geo||geo.w!==w||geo.h!==h)layout(w,h);if(!ground)paintGround(d);
+ g.clearRect(0,0,w,h);g.drawImage(ground,0,0,w,h);const rise=still.matches?1:(now-intro)/1100,rm=st.view==='removed',fx=fixAt();
+ const labels=[];
+ for(const p of geo.pts){const k=still.matches?1:ease((now-t0)/900);cur[p.i]=from[p.i]+(to[p.i]-from[p.i])*k}
+ const pulse=still.matches?.5:(now/2200)%1;
+ for(const p of geo.pts)if(fx.has(p.a.code)){g.strokeStyle=`rgba(91,230,162,${.75*(1-pulse)})`;g.lineWidth=1.600;g.beginPath();g.ellipse(p.x,p.y,geo.s*(.5+pulse*.9),geo.s*(.5+pulse*.9)*SQ,0,0,7);g.stroke()}
+ g.lineWidth=1;
+ for(const p of geo.pts){const up=ease(rise*1.600-(p.x/w)*.6),tot=p.a.passed_on,cut=cur[p.i],dim=st.air&&st.air!==p.a.code,hot=st.hover===p.a.code||st.air===p.a.code;
+  let top;g.globalAlpha=dim?.2:1;
+  if(rm){top=cut/maxR*geo.H*up;box(g,p.k,0,Math.max(top,1),GR,hot?'#fff':null)}
+  else{const a=(tot-cut)/maxP*geo.H*up,b=tot/maxP*geo.H*up;top=Math.max(b,1);
+   if(b>26&&!dim){const gl=g.createRadialGradient(p.x,p.y,0,p.x,p.y,geo.s*2);gl.addColorStop(0,'#ffae3455');gl.addColorStop(1,'#ffae3400');g.fillStyle=gl;g.beginPath();g.ellipse(p.x,p.y,geo.s*2,geo.s*2*SQ,0,0,7);g.fill()}
+   box(g,p.k,0,Math.max(a,1),AM,hot?'#fff':null);if(b-a>.35)box(g,p.k,a,b,GR,hot?'#fff':null)}
+  p.top=top;labels.push(p)}
+ g.globalAlpha=1;
+ const val=p=>rm?to[p.i]:p.a.passed_on,seen=[],order=[...labels].sort((a,b)=>(b.a.code===st.air)-(a.a.code===st.air)||(b.a.code===st.hover)-(a.a.code===st.hover)||val(b)-val(a)).slice(0,w>700?18:9);
+ g.textAlign='center';
+ if(rise>.7)for(const p of order){if(!val(p)&&p.a.code!==st.air)continue;const dim=st.air&&st.air!==p.a.code&&p.a.code!==st.hover;if(dim)continue;const strong=p.a.code===st.air,fs=strong?19:15;g.font=`600 ${fs}px Bahnschrift,"DIN Alternate","Roboto Condensed",Arial`;const x=p.x,y=p.y-p.top-10,W=g.measureText(p.a.code).width/2+3;
+  if(seen.some(s=>Math.abs(s[0]-x)<s[2]+W&&Math.abs(s[1]-y)<17))continue;seen.push([x,y,W]);g.lineWidth=4;g.strokeStyle='#0a1030cc';g.lineJoin='round';g.strokeText(p.a.code,x,y);g.fillStyle='#f4f2ff';g.fillText(p.a.code,x,y)}
+ /* name the off-mainland groups */
+ g.font='14px Bahnschrift,Arial';g.fillStyle='#b0b9e4';for(const[t,c]of[['Alaska','A'],['Hawaii','H'],['Caribbean','C'],['Pacific','P']]){const q=geo.pts.filter(p=>p.g===c);if(q.length)g.fillText(t,Math.min(w-g.measureText(t).width/2-4,q.reduce((s,p)=>s+p.x,0)/q.length),Math.max(...q.map(p=>p.y))+geo.s*1.500+14)}
+}
+function pickAt(x,y){let best=null;for(const p of geo.pts)if(Math.abs(x-p.x)<geo.s*.5+1&&y<p.y+geo.s*.3&&y>p.y-p.top-6)best=p;
+ if(!best){let d0=196;for(const p of geo.pts){const d=(p.x-x)**2+(p.y-y)**2;if(d<d0){d0=d;best=p}}}return best}
+let raf=0;function loop(now){raf=0;if(document.hidden)return;if(st.screen==='network')drawMap(now);else if(st.screen==='day')drawDay(now);else return;if(!still.matches)raf=requestAnimationFrame(loop)}
+const kick=()=>{if(!raf)raf=requestAnimationFrame(loop)};document.addEventListener('visibilitychange',kick);still.addEventListener('change',kick);
+addEventListener('resize',()=>{kick();if(st.screen==='trust')chart()});
+$('map').onpointermove=e=>{if(!geo)return;const p=pickAt(e.offsetX,e.offsetY),t=$('tip');st.hover=p?p.a.code:null;$('map').style.cursor=p?'pointer':'';t.hidden=!p;
+ if(p){const c=$('map');t.innerHTML=`<b>${p.a.city}</b> ${p.a.code}<br>${N(p.a.passed_on)} min passed on<br>${N(to[p.i])} min removed`;const W=t.offsetWidth;t.style.left=Math.max(6,Math.min(c.offsetWidth-W-6,e.offsetX+16))+'px';t.style.top=c.offsetTop+Math.max(6,e.offsetY-70)+'px'}kick()};
+$('map').onpointerleave=()=>{st.hover=null;$('tip').hidden=true;kick()};
+$('map').onclick=e=>{const p=geo&&pickAt(e.offsetX,e.offsetY);choose(p&&p.a.code!==st.air?p.a.code:null)};
+function choose(code){st.air=code;list();kick()}
+
+function list(){const n=Math.min(D.fixes[st.m].length,st.n),all=D.fixes[st.m].slice(0,n).map((f,i)=>({...f,r:i+1})),rows=st.air?all.filter(f=>f.airport===st.air):all,i=A.findIndex(a=>a.code===st.air),a=A[i];
+ const opts=`<select id="airport" aria-label="Airport"><option value="">All airports</option>${[...A].sort((x,y)=>x.city.localeCompare(y.city)||x.code.localeCompare(y.code)).map(x=>`<option value="${x.code}" ${x.code===st.air?'selected':''}>${x.city} (${x.code})</option>`).join('')}</select>`;
+ $('list-head').innerHTML=a?`<div class="t"><h2>${a.city}</h2><button class="chip" id="clear-airport">Show all</button></div><div class="facts"><p><b class="am">${N(a.passed_on)}</b>minutes passed on, ${D.meta.tested_on}</p><p><b class="gr">${N(to[i])}</b>of them removed in this plan</p></div>${opts}`
+  :`<h2>Fix these first</h2><p class="soft">${n?`Top ${n} of ${N(st.n)}, ranked on ${D.meta.picked_on}. Green is late arrivals avoided in those days if only that turnaround changed.`:'No turnarounds chosen yet.'}</p>${opts}`;
+ $('airport').onchange=e=>{choose(e.target.value||null);$('airport').focus()};if(a)$('clear-airport').onclick=()=>choose(null);
+ $('fixes').innerHTML=rows.length?rows.map(f=>`<li><button data-a="${f.airport}" aria-pressed="${f.airport===st.air}"><span class="r">${f.r}</span><span class="c">${city[f.airport]||f.airport}, ${f.when}</span><span class="v">${f.late_avoided}</span><small>Ran ${f.days} days</small><small>${f.ground} to ${f.ground+st.m} min</small></button></li>`).join('')
+  :`<li class="none">${st.n?`None of the top ${n} turnarounds are at this airport. Pick a pulsing green airport, or show all.`:'Choose how many turnarounds get extra minutes, below the map.'}</li>`;}
+$('fixes').onclick=e=>{const b=e.target.closest('button');if(b)choose(b.dataset.a===st.air?null:b.dataset.a)};
+function versus(id,a,b){const m=Math.max(a,b,1),w=v=>(v/m*54)+'%';if(!$(id).children.length)$(id).innerHTML='<div class="a"><i></i><span></span></div><div><i></i><span></span></div>';const[x,y]=$(id).children;x.style.setProperty('--w',w(a));y.style.setProperty('--w',w(b));x.lastChild.textContent=N(a)+' ranked';y.lastChild.textContent=N(b)+' random'}
+function update(){const r=net(st.m,st.n),now=performance.now();from=cur.slice();to=r.air;t0=now;$('tip').hidden=true;
+ count('hero-late',r.late);count('hero-min',r.min);count('added',r.added);$('late-total').textContent=N(r.before);versus('vs-late',r.late,r.rlate);versus('vs-min',r.min,r.rmin);
+ $('scale-note').textContent=st.view==='removed'?'Taller scale, removed minutes only':'';
+ $('live').textContent=`${st.n} turnarounds, ${st.m} extra minutes: ${N(r.late)} late arrivals avoided against ${N(r.rlate)} for random picks.`;
+ for(const p of['minutes','trust']){const e=$(p+'-'+st.m);if(e)e.checked=true}list();if(st.screen==='trust')chart();kick()}
+
+/* ---------- one day ---------- */
+const L=D.story,nL=L.length,at=L.findIndex(l=>l.extra>0),less=L.map(l=>Math.max(0,l.late)-Math.max(0,l.late_after)),total=less.reduce((a,b)=>a+b,0),hits=less.filter(x=>x>0).length;
+const LEG=.72,HOLD=.9,T1=nL*LEG+HOLD,T2=T1+.8+(nL-at)*.6;let play=0,dayEnd='after',shown='';
+function drawDay(now){const{g,w,h}=fit($('chain'));if(!w)return;const t=still.matches?99:Math.max(0,(now-play)/1000),T=dayEnd==='before'?Math.min(t,T1-.01):t;
+ const unit=2.350,len=nL*unit-.75,wide=w>700,ext=flat(len,0),pad=wide?46:14,s=(w-2*pad)/(ext[0]+1.1*S+.1),ox=pad+1.1*S*s,oy=h-(wide?84:54),P=(u,v)=>{const p=flat(u,v);return[ox+p[0]*s,oy+p[1]*s]},sq=(a,b,c,d)=>[P(a,c),P(b,c),P(b,d),P(a,d)];
+ const mx=Math.max(...L.map(l=>l.late)),H=Math.min(wide?230:120,(h+ext[1]*s-(wide?150:90))*1.050);
+ g.clearRect(0,0,w,h);
+ /* the taxiway: slab, green centreline, blue edge lights */
+ g.save();g.shadowColor='#3d66f5';g.shadowBlur=40;box(g,sq(-.25,len+.25,-.35,1.450),-14,0,['#0c1439','#111a4a','#212f78']);g.restore();
+ for(let u=-.1;u<len+.2;u+=.3)for(const v of[-.27,1.370]){const[x,y]=P(u,v);g.fillStyle='#7d9dff30';g.beginPath();g.arc(x,y,5,0,7);g.fill();g.fillStyle='#c4d3ff';g.beginPath();g.arc(x,y,1.500,0,7);g.fill()}
+ const leg=Math.min(nL,T/LEG),aft=T-T1,label=[];
+ for(let i=nL-1;i>=0;i--){const u=i*unit,l=L[i],grow=ease(leg-i),k=i>=at&&at>=0?ease((aft-.8-(i-at)*.6)/.6):0,late=Math.max(0,l.late),now_=late+(Math.max(0,l.late_after)-late)*k,a=now_/mx*H*grow,b=late/mx*H*grow,q=sq(u,u+1.600,.1,1);
+  if(i<nL-1){/* ground stop between this flight and the next */
+   const flow=clamp(leg-i-1),x=sq(u+1.680,u+2.270,.1,1);poly(g,x,L[i+1].extra&&aft>0?null:'#2f3f92');
+   if(L[i+1].extra){const e=ease(aft/.7);if(e>0)box(g,x,0,14*e,GR,'#c9ffe5')}
+   if(flow>0&&late){const share=now_/mx;for(let j=0;j<3+share*9;j++){const f=still.matches?(j+.5)/12:((now/900+j*.137)%1),v=.2+((j*.37)%1)*.7,z=(1-f)*a*.35+6+(L[i+1].extra?12*clamp(aft):0),[X,Y]=P(u+1.600+f*.75,v);g.globalAlpha=Math.sin(f*Math.PI)*flow;g.fillStyle='#ffc45f';g.beginPath();g.arc(X,Y-z,wide?3.200:2,0,7);g.fill()}g.globalAlpha=1}}
+  poly(g,q,null,'#4d62c4');
+  if(grow>0){const gl=g.createLinearGradient(0,q[0][1]-b,0,q[0][1]);gl.addColorStop(0,'#f2a02c');gl.addColorStop(1,'#a85f14');box(g,q,0,Math.max(1,a),['#8f4e12',gl,'#ffc96b'],'#ffe2ab');
+   if(b-a>.5){g.globalAlpha=.55;box(g,q,a,b,GR);g.globalAlpha=1;poly(g,q.map(p=>[p[0],p[1]-b]),null,'#b6ffdc')}}
+  label.push({i,q,b,a,k,grow,now_})}
+ g.textAlign='center';g.lineJoin='round';const say=(s,x,y,f,c)=>{g.font=f+' Bahnschrift,"DIN Alternate","Roboto Condensed",Arial';g.lineWidth=5;g.strokeStyle='#0a1030b0';g.strokeText(s,x,y);g.fillStyle=c;g.fillText(s,x,y)};
+ for(const o of label){  if(o.grow>.5)say(N(o.now_)+(wide?' min late':''),(o.q[2][0]+o.q[3][0])/2-(wide?10:0),(o.q[2][1]+o.q[3][1])/2-o.b-(wide?30:12),wide?'600 25px':'600 15px',o.k>.5?'#8ff5c4':'#ffc96b');}
+ if(wide)for(let i=0;i<=nL;i++){const[x,y]=P(i?Math.min(i*unit-.37,len-.1):.2,-.35),on=i&&i<nL&&L[i].extra&&aft>0;say(city[i<nL?L[i].from:L[nL-1].to],x-8,y+36,'600 17px','#f4f2ff');if(i===nL)break;if(L[i].ground!=null)say(on?`${L[i].ground} + ${L[i].extra} min`:`${L[i].ground} min`,x-8,y+(on?59:56),on?'600 19px':'15px',on?'#8ff5c4':'#b0b9e4')}
+ if(leg<nL){/* the aircraft */const i=Math.floor(leg),f=leg-i,[x,y]=P(i*unit+f*unit*.75,.55),z=Math.max(0,L[i].late)/mx*H*ease(f)+30;g.save();g.translate(x,y-z);g.transform(1,-S*SQ/C,0,1,0,0);g.scale(1.500,1.500);g.fillStyle='#fff';g.shadowColor='#fff';g.shadowBlur=16;g.fill(new Path2D('M14 0C14-2 10-2.500 7-2.500L1-10H-2.500L.5-2.500H-6L-9-6H-11.500L-10 0-11.500 6H-9L-6 2.500H.5L-2.500 10H1L7 2.500C10 2.500 14 2 14 0Z'));g.restore()}
+ const phase=T<T1?'b'+Math.min(nL-1,Math.floor(leg)):'a'+Math.min(nL,Math.max(at,at+Math.floor((aft-.8)/.6)));if(phase!==shown){shown=phase;legs(phase)}}
+function legs(ph){const after=ph[0]==='a',i=+ph.slice(1),done=after&&(i>=nL-1),b=$('day-big');
+ [...$('legs').children].forEach((li,j)=>{const on=after&&j>=at&&j<=i&&less[j]>0;li.classList.toggle('on',j===i&&!(after&&done));li.lastElementChild.innerHTML=(on?`<s>${L[j].late}</s><span class="gr">${L[j].late_after} min late</span>`:`<span class="am">${L[j].late} min late</span>`)});
+ const sum=after?less.slice(0,i+1).reduce((x,y)=>x+y,0):Math.max(0,L[i].late);b.textContent=N(sum);b.style.color=after?'':'var(--amber)';b.style.textShadow=after?'':'0 0 50px #ffae3455';
+ $('day-cap').innerHTML=after?`minutes of lateness gone across ${hits} arrivals, simulated, from ${L[at].extra} extra ground minutes in ${(city[L[at].from]||L[at].from)}. One of the days where a single change helped most.`:`minutes late into ${(city[L[i].to]||L[i].to)}. Each short stop hands the delay to the next flight.`}
+function start(){play=performance.now();shown='';kick()}
+function mode(v){dayEnd=v;play=performance.now()-(v==='before'?T1:T2)*1000-1;shown='';kick()}
+$('legs').style.setProperty('--n',nL);
+$('legs').innerHTML=L.map(l=>`<li><h3>${city[l.from]||l.from} to ${city[l.to]||l.to}</h3><p>${l.ground==null?'First flight of the day':l.extra?`<span class="gr">${l.ground} min on the ground, plus ${l.extra}</span>`:l.ground+' min on the ground'}</p><p class="l"></p></li>`).join('');
+$('day-play').onclick=()=>{dayEnd='after';$('day-after').checked=true;start()};
+
+/* ---------- how sure ---------- */
+function chart(){const hn=st.n||D.budgets.at(-1),hr=net(st.m,hn);$('proof-h').textContent=hr.rlate>0?`Across ${N(hn)} turnarounds, ranked picks avoided ${(hr.late/hr.rlate).toFixed(1)} times as many late arrivals as random ones`:'Ranked picks against random picks';
+ const el=$('chart'),w=el.clientWidth,h=el.clientHeight;if(!w)return;const l=52,r=w>600?120:62,t=22,b=46,X=n=>l+n/D.budgets.at(-1)*(w-l-r),R=D.budgets.map(n=>({n,...net(st.m,n)})),top=Math.max(...D.minutes.map(m=>net(m,D.budgets.at(-1)).late)),step=500,ym=Math.ceil(top/step)*step,Y=v=>h-b-v/ym*(h-b-t),line=k=>R.map((p,i)=>(i?'L':'M')+X(p.n)+' '+Y(p[k])).join(''),e=R.at(-1);
+ let s='';for(let v=0;v<=ym;v+=step)s+=`<path d="M${l} ${Y(v)}H${w-r}" stroke="#2c3a80"/><text x="${l-8}" y="${Y(v)+5}" text-anchor="end">${N(v)}</text>`;
+ let lastX=-99;for(const n of D.budgets){if(X(n)-lastX>38){s+=`<text x="${X(n)}" y="${h-b+21}" text-anchor="middle">${N(n)}</text>`;lastX=X(n)}}
+ s+=`<text x="${(l+w-r)/2}" y="${h-4}" text-anchor="middle">Turnarounds given ${st.m} extra minutes</text><path d="${line('late')}L${R.slice().reverse().map(p=>X(p.n)+' '+Y(p.rlate)).join('L')}Z" fill="#5be6a21f"/><path d="${line('rlate')}" fill="none" stroke="#a99be8" stroke-width="3"/><path d="${line('late')}" fill="none" stroke="#5be6a2" stroke-width="4" stroke-linejoin="round"/>`;
+ for(const p of R)s+=`<g><title>${N(p.n)} turnarounds: ${N(p.late)} ranked, ${N(p.rlate)} random</title><circle cx="${X(p.n)}" cy="${Y(p.rlate)}" r="5" fill="#a99be8" stroke="#0f1842" stroke-width="2"/><circle cx="${X(p.n)}" cy="${Y(p.late)}" r="6" fill="#5be6a2" stroke="#0f1842" stroke-width="2"/>${p.n>=500&&p!==e?`<text class="val" x="${X(p.n)-6}" y="${Y(p.late)-14}" text-anchor="middle" style="fill:#5be6a2">${N(p.late)}</text><text class="val" x="${X(p.n)}" y="${Y(p.rlate)-12}" text-anchor="middle" style="fill:#c0b5f5">${N(p.rlate)}</text>`:''}</g>`;
+ s+=`<text class="val" x="${X(e.n)+13}" y="${Y(e.late)+6}" style="fill:#5be6a2">${N(e.late)}${w>600?' ranked':''}</text><text class="val" x="${X(e.n)+13}" y="${Y(e.rlate)+6}" style="fill:#c0b5f5">${N(e.rlate)}${w>600?' random':''}</text>`;
+ el.innerHTML=`<svg role="img" aria-label="${R.map(p=>`${p.n} turnarounds: ${N(p.late)} ranked, ${N(p.rlate)} random`).join('; ')}">${s}</svg>`;
+}
+const M=D.meta,split=+M.picked_on.match(/-(\d+)/)[1],last=+M.tested_on.match(/-(\d+)/)[1];
+$('month').textContent=M.month;$('span').textContent=M.tested_on;$('cal').innerHTML=Array.from({length:last},(_,i)=>`<i class="${i>=split?'t':''}">${i+1}</i>`).join('');$('cal').style.gridTemplateColumns=`repeat(${last},1fr)`;
+$('cal-a').textContent=`Turnarounds chosen on ${M.picked_on}`;$('cal-b').textContent=`Scored on ${M.tested_on}, after the ranking was fixed`;
+$('notes').innerHTML=[
+['Every result is simulated',`We replayed ${N(M.test_flights)} real flights with extra ground time added. ${N(M.test_late)} of them landed 15 minutes late or more.`],
+['Aimed at knock-on delay',`Delay handed over by the previous flight made up ${pct(M.passed_on_share)} of late-arrival minutes. That is the part extra ground time works on.`],
+['A realistic shortest turn','Taken as the time only one turn in ten beat, for each airline at each airport, learned from the picking period alone.'],
+['A full month of records',`US flights in ${M.month}: ${N(M.flights)} in all, with ${pct(M.linked_share)} linked to the same aircraft\u2019s previous flight.`],
+['A fair comparison','Random picks use the same number of turnarounds, drawn 20 times and averaged.']
+].map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
+
+/* ---------- start ---------- */
+const mins=D.minutes.map(m=>[m,m]);
+radios('minutes',mins,'minutes',()=>st.m,v=>{st.m=+v;update()});
+radios('trust-minutes',D.minutes.map(m=>[m,m+' min']),'trust',()=>st.m,v=>{st.m=+v;update()});
+radios('turnarounds',D.budgets.map(n=>[n,N(n)]),'turnarounds',()=>st.n,v=>{st.n=+v;update()});
+radios('view',[['left','All delay'],['removed','Removed']],'view',()=>st.view,v=>{st.view=v;update()});
+radios('day-mode',[['before','Before'],['after','After']],'day',()=>dayEnd,mode);
+function route(){const id=['network','day','trust'].includes(location.hash.slice(1))?location.hash.slice(1):'network';if(id===st.screen)return;st.screen=id;
+ for(const v of['network','day','trust']){$(v).hidden=v!==id;v===id?$('nav-'+v).setAttribute('aria-current','page'):$('nav-'+v).removeAttribute('aria-current')}
+ scrollTo(0,0);if(id==='network'){intro=performance.now();update()}if(id==='day'){dayEnd='after';$('day-after').checked=true;start()}if(id==='trust')chart();kick()}
+addEventListener('hashchange',route);route();
+</script></body></html>
