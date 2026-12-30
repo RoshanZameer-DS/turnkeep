@@ -298,4 +298,5 @@ function route(){const id=['network','day','trust'].includes(location.hash.slice
  for(const v of['network','day','trust']){$(v).hidden=v!==id;v===id?$('nav-'+v).setAttribute('aria-current','page'):$('nav-'+v).removeAttribute('aria-current')}
  scrollTo(0,0);if(id==='network'){intro=performance.now();update()}if(id==='day'){dayEnd='after';$('day-after').checked=true;start()}if(id==='trust')chart();kick()}
 addEventListener('hashchange',route);route();
-</script></body></html>
+</script><script>if(parent!==window)parent.postMessage({isStreamlitMessage:true,type:"streamlit:componentReady",apiVersion:1},"*")</script>
+</body></html>
